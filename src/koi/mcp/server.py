@@ -141,10 +141,12 @@ def _uptime(since: Optional[float]) -> Optional[str]:
 def _version() -> str:
     from importlib.metadata import PackageNotFoundError, version
 
-    try:
-        return version("koi-handler")
-    except PackageNotFoundError:
-        return "unknown"
+    for candidate in ("koi-handler", "koi"):
+        try:
+            return version(candidate)
+        except PackageNotFoundError:
+            continue
+    return "unknown"
 
 
 def _tool(name: str, description: str, properties=None, required=None, annotations=None) -> Dict[str, Any]:

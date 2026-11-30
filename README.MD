@@ -46,24 +46,34 @@ Full documentation lives in the [wiki](https://b3rt1ng.github.io/koi-wiki/).
 
 ## 🚀 Installation
 
-```bash
-# Recommended: stable release from PyPI
-pipx install koi-handler
+#### Kali Linux
 
-# From source if you want to dev your own modules
+```bash
+sudo apt update
+sudo apt install koi
+```
+
+#### pipx
+
+```bash
+pipx install koi-handler
+```
+
+#### for devs
+```bash
 git clone https://github.com/b3rt1ng/koi
 cd koi
 pipx install --editable .
 ```
 
+
+#### The bundle
+
+`koi` is the classic listener
+
 `koifuscator` is the direct shortcut to the obfuscator module.
 
 `koireview` is your way to see the logs of your sessions.
-
-To upgrade:
-```
-pipx upgrade koi-handler
-```
 
 More details in [Getting Started](https://b3rt1ng.github.io/koi-wiki/getting-started/).
 

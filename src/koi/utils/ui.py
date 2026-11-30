@@ -19,10 +19,15 @@ RST = "\033[0m"
 DIM = "\033[2m"
 BOLD = "\033[1m"
 
-try:
-    __version__ = importlib.metadata.version("koi-handler")
-except importlib.metadata.PackageNotFoundError:
-    __version__ = "dev"
+_PKG_NAME: str = "dev"
+__version__: str = "dev"
+for _candidate in ("koi-handler", "koi"):
+    try:
+        __version__ = importlib.metadata.version(_candidate)
+        _PKG_NAME = _candidate
+        break
+    except importlib.metadata.PackageNotFoundError:
+        continue
 
 _SPINNER_FRAME_DELAY = 0.08
 

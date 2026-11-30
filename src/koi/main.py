@@ -7,7 +7,7 @@ import sys
 
 from koi.listener import Listener
 from koi.utils.config import CONFIG
-from koi.utils.ui import notify, display_art, print_payloads, __version__
+from koi.utils.ui import notify, display_art, print_payloads, __version__, _PKG_NAME
 from koi.utils.obfuscate_ui import run_obfuscate_ui
 from koi.utils.logger import review as _review
 from koi.utils.logger import clear_log as _clear_log
@@ -104,7 +104,11 @@ def _print_version() -> None:
         if latest == local:
             print(dim("up to date"))
         else:
-            print(f"\n{accent(f'v{latest}')} is available! {dim('pipx upgrade koi-handler')}")
+            if _PKG_NAME == "koi":
+                hint = dim("sudo apt update && sudo apt upgrade koi")
+            else:
+                hint = dim("pipx upgrade koi-handler")
+            print(f"\n{accent(f'v{latest}')} is available!\n{hint}")
     except Exception:
         print(dim("  could not check for updates"))
 
