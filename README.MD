@@ -35,10 +35,6 @@ Full documentation lives in the [wiki](https://b3rt1ng.github.io/koi-wiki/).
 * **Screenable mode**: masks IPs and MAC addresses from output for safe screen sharing during CTFs or live demos.
 * **Clean signals**: `Ctrl+Z` backgrounds the session, `Ctrl+C` sends `SIGINT` to the remote, never kills your listener by accident.
 
-> [!NOTE]
-> It is now possible to use Koi remotely !
-> Read more [here](https://b3rt1ng.github.io/koi-wiki/go-online/)
-
 ## 🚧 WIP
 * **OPSEC / sneakiness**: I recently made TLS encryption doable in koi automatically but it raises one issue. On windows, upgrading a shell with conpty after a tls encryption, kills the encryption, i'm considering, a PR to enable tls wrapping or implement my own version for koi.
 * **EZ comunity module sharing**: a way to share modules or easily download/share them. something like "import module \*_url_\*", would be nice but would also open to dangerous behaviours for the user.
@@ -46,18 +42,20 @@ Full documentation lives in the [wiki](https://b3rt1ng.github.io/koi-wiki/).
 
 ## 🚀 Installation
 
+#### pipx
+
+```bash
+pipx install koi-handler
+```
+
 #### Kali Linux
 
 ```bash
 sudo apt update
 sudo apt install koi
 ```
-
-#### pipx
-
-```bash
-pipx install koi-handler
-```
+> [!NOTE]
+> The Kali repo python3-mcp is currently at 1.22.0 in kali-rolling, koi uses the upstream SDK at 2.3.0+, issue has been reported and will be updated soon. if you plan on using the MCP, use pipx. This note will be removed once the issue is fixed
 
 #### for devs
 ```bash
