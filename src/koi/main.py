@@ -88,23 +88,50 @@ class _ArtHelpAction(argparse.Action):
         parser.exit()
 
 
-def _print_version() -> None:
-    from koi.utils.ui import accent, bold, dim
-    print(f"koi {bold(__version__)}")
+def _latest_apt() -> str | None:
+    import subprocess
     try:
-        from urllib.request import urlopen, Request
-        import json
+        out = subprocess.check_output(
+            ["apt-cache", "policy", "koi"],
+            stderr=subprocess.DEVNULL, timeout=5, text=True,
+        )
+        for line in out.splitlines():
+            if "Candidate:" in line:
+                raw = line.split("Candidate:", 1)[1].strip()
+                return raw.split("-")[0]
+    except Exception:
+        pass
+    return None
+
+
+def _latest_github() -> str | None:
+    from urllib.request import urlopen, Request
+    import json
+    try:
         req = Request(
             "https://api.github.com/repos/b3rt1ng/Koi/releases/latest",
             headers={"User-Agent": "koi/update-check", "Accept": "application/json"},
         )
         with urlopen(req, timeout=3) as resp:
-            latest = json.loads(resp.read())["tag_name"].lstrip("vV")
+            return json.loads(resp.read())["tag_name"].lstrip("vV")
+    except Exception:
+        return None
+
+
+def _print_version() -> None:
+    from koi.utils.ui import accent, bold, dim
+    print(f"koi {bold(__version__)}")
+    try:
+        is_apt = _PKG_NAME == "koi"
+        latest = _latest_apt() if is_apt else _latest_github()
+        if latest is None:
+            print(dim("  could not check for updates"))
+            return
         local = __version__.lstrip("vV")
         if latest == local:
             print(dim("up to date"))
         else:
-            if _PKG_NAME == "koi":
+            if is_apt:
                 hint = dim("sudo apt update && sudo apt upgrade koi")
             else:
                 hint = dim("pipx upgrade koi-handler")

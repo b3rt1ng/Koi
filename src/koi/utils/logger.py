@@ -23,6 +23,7 @@ if TYPE_CHECKING:
 _LOG_DIR         = Path.home() / ".koi" / "logs"
 _CTRL            = re.compile(r"[\x00-\x08\x0b-\x0c\x0e-\x1f\x7f]")
 _PROMPT_SUFFIXES = ("$", "#", "❯", "% ")
+_PROMPT_FRAGMENTS = ("└─$", "└─#", "┌──(", "PS C:\\", "PS>")
 _MAX_LOG_BYTES   = 50 * 1024 * 1024
 
 
@@ -46,7 +47,10 @@ def _printable(text: str) -> bool:
 
 
 def _is_prompt(line: str) -> bool:
-    return any(line.strip().endswith(sfx) for sfx in _PROMPT_SUFFIXES)
+    s = line.strip()
+    if any(s.endswith(sfx) for sfx in _PROMPT_SUFFIXES):
+        return True
+    return any(frag in s for frag in _PROMPT_FRAGMENTS)
 
 
 def _dim_ts(entry: dict) -> str:
@@ -226,14 +230,30 @@ def review(name: str) -> None:
         notify("error", f"Log not found: {name}")
         sys.exit(1)
 
-    encoding    = "utf-8"
-    input_buf   = b""
-    recent_cmds: set[str] = set()
+    encoding = "utf-8"
+    input_buf = b""
+    output_buf = ""
+    accepting_output = False
+    last_cmd = ""
 
-    def flush_state() -> None:
-        nonlocal input_buf
+    def _flush_output(ts_str: str) -> None:
+        nonlocal output_buf
+        for line in output_buf.splitlines():
+            stripped = _CTRL.sub("", line).strip()
+            if (not stripped or not _printable(stripped)
+                    or stripped.lower() == last_cmd.lower()
+                    or _is_prompt(stripped)
+                    or "__KOI_" in stripped):
+                continue
+            _render_output_line(ts_str, stripped)
+        output_buf = ""
+
+    def _flush_all(ts_str: str) -> None:
+        nonlocal input_buf, accepting_output, last_cmd
+        _flush_output(ts_str)
         input_buf = b""
-        recent_cmds.clear()
+        accepting_output = False
+        last_cmd = ""
 
     print()
     with open(path, encoding="utf-8") as f:
@@ -246,7 +266,7 @@ def review(name: str) -> None:
             except json.JSONDecodeError:
                 continue
 
-            kind   = entry.get("type")
+            kind = entry.get("type")
             ts_str = _dim_ts(entry)
 
             if kind == "meta":
@@ -254,33 +274,27 @@ def review(name: str) -> None:
                 _render_meta(entry)
 
             elif kind == "input":
-                input_buf += base64.b64decode(entry["data"])
-                while b"\n" in input_buf or b"\r" in input_buf:
-                    positions = [(input_buf.find(s), s) for s in (b"\r\n", b"\n", b"\r")]
-                    _, sep = min(
-                        ((i, s) for i, s in positions if i != -1),
-                        key=lambda t: (t[0], -len(t[1])),
-                    )
-                    cmd_bytes, input_buf = input_buf.split(sep, 1)
-                    cmd = _CTRL.sub("", _clean(cmd_bytes, encoding)).strip()
+                chunk = base64.b64decode(entry["data"])
+                if chunk in (b"\r", b"\n", b"\r\n"):
+                    _flush_output(ts_str)
+                    cmd = _CTRL.sub("", _clean(input_buf, encoding)).strip()
                     if cmd and _printable(cmd):
                         _render_cmd(ts_str, cmd)
-                        recent_cmds.add(cmd.lower())
+                        last_cmd = cmd
+                    input_buf = b""
+                    accepting_output = True
+                else:
+                    input_buf += chunk
 
             elif kind == "output":
-                text = _clean(base64.b64decode(entry["data"]), encoding)
-                for line in text.splitlines():
-                    stripped = _CTRL.sub("", line).strip()
-                    if (not stripped or not _printable(stripped)
-                            or stripped.lower() in recent_cmds
-                            or _is_prompt(stripped)
-                            or "__KOI_" in stripped):
-                        continue
-                    _render_output_line(ts_str, stripped)
-                recent_cmds.clear()
+                if not accepting_output:
+                    continue
+                output_buf += _clean(base64.b64decode(entry["data"]), encoding)
 
             elif kind == "event":
-                flush_state()
+                _flush_all(ts_str)
+                accepting_output = True
                 _render_event(entry)
 
+    _flush_output(_dim_ts({"ts": time.time()}))
     print()
