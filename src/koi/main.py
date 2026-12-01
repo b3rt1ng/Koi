@@ -115,7 +115,7 @@ def _print_version() -> None:
 
 def main():
     parser = argparse.ArgumentParser(
-        description="koi – multi-session reverse shell listener",
+        description="koi, multi-session reverse shell listener",
         add_help=False,
     )
     parser.add_argument("-h", "--help", action=_ArtHelpAction, help="show this help message and exit")
@@ -202,12 +202,7 @@ def main():
                         keep_history=args.keep_history, no_log=not args.logging)
 
     if args.mcp:
-        from koi.mcp.server import KoiMCPServer, missing_dependencies
-
-        if missing := missing_dependencies():
-            notify('error', f"MCP dependencies missing: {', '.join(missing)}")
-            notify('status', "Reinstall to restore them:  pipx install --force koi-handler")
-            sys.exit(1)
+        from koi.mcp.server import KoiMCPServer
 
         listener.mcp_server = KoiMCPServer(
             listener,
@@ -230,7 +225,7 @@ def main():
 
 def koireview():
     parser = argparse.ArgumentParser(
-        description="koireview – review a recorded Koi session",
+        description="koireview, review a recorded Koi session",
         add_help=False,
     )
     parser.add_argument("-h", "--help", action=_ArtHelpAction, help="show this help message and exit")
@@ -265,7 +260,7 @@ def koireview():
 
 def obfuscator():
     parser = argparse.ArgumentParser(
-        description="koifuscator – payload obfuscator",
+        description="koifuscator, payload obfuscator",
         add_help=False,
     )
     parser.add_argument("-h", "--help", action=_ArtHelpAction, help="show this help message and exit")

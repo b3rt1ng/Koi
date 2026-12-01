@@ -1,19 +1,21 @@
-"""MCP server over HTTP, not stdio: stdin/stdout belong to the REPL."""
+"""MCP server over HTTP, stdlib only: no external SDK needed."""
 
 from __future__ import annotations
 
-import asyncio
 import base64
 import contextlib
+import hmac
 import io
 import json
 import logging
 import ntpath
 import posixpath
 import secrets
+import socketserver
 import sys
 import threading
 import time
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
@@ -62,13 +64,7 @@ _EXEC_ONLY_TOOLS = {
     "koi_session_write", "koi_session_read", "koi_session_signal",
 }
 
-_REQUIRED_PACKAGES = ("mcp", "uvicorn", "starlette")
-
-
-def missing_dependencies() -> List[str]:
-    import importlib.util
-
-    return [n for n in _REQUIRED_PACKAGES if importlib.util.find_spec(n) is None]
+_PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 
 
 def _cap(text: str) -> tuple[str, bool]:
@@ -153,7 +149,7 @@ def _tool(name: str, description: str, properties=None, required=None, annotatio
     schema: Dict[str, Any] = {"type": "object", "properties": properties or {}}
     if required:
         schema["required"] = required
-    tool: Dict[str, Any] = {"name": name, "description": description, "input_schema": schema}
+    tool: Dict[str, Any] = {"name": name, "description": description, "inputSchema": schema}
     if annotations:
         tool["annotations"] = annotations
     return tool
@@ -898,82 +894,111 @@ class KoiMCPServer:
             "keys (e.g. ctrl_c) with koi_session_signal."
         )
 
-    def _build_app(self):
-        import mcp.types as types
-        from mcp.server.lowlevel import Server
+    def _dispatch(self, method: str, params: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+        if method == "initialize":
+            client_version = (params or {}).get("protocolVersion", _PROTOCOL_VERSIONS[0])
+            version = client_version if client_version in _PROTOCOL_VERSIONS else _PROTOCOL_VERSIONS[0]
+            return {
+                "protocolVersion": version,
+                "capabilities": {"tools": {"listChanged": False}, "resources": {"listChanged": False}},
+                "serverInfo": {"name": "koi", "version": _version(), "title": "Koi"},
+                "instructions": self._instructions(),
+            }
 
-        async def on_list_tools(ctx, params) -> types.ListToolsResult:
-            return types.ListToolsResult(tools=[types.Tool(**t) for t in self._list_tools()])
+        if method == "tools/list":
+            return {"tools": self._list_tools()}
 
-        async def on_call_tool(ctx, params) -> types.CallToolResult:
+        if method == "tools/call":
+            name = (params or {}).get("name", "")
+            arguments = (params or {}).get("arguments") or {}
             try:
-                text = await asyncio.to_thread(
-                    self.call_tool, params.name, params.arguments or {}
-                )
+                text = self.call_tool(name, arguments)
             except Exception as exc:
-                return types.CallToolResult(
-                    content=[types.TextContent(type="text", text=f"{type(exc).__name__}: {exc}")],
-                    is_error=True,
-                )
-            return types.CallToolResult(content=[types.TextContent(type="text", text=text)])
+                return {
+                    "content": [{"type": "text", "text": f"{type(exc).__name__}: {exc}"}],
+                    "isError": True,
+                }
+            return {"content": [{"type": "text", "text": text}]}
 
-        async def on_list_resources(ctx, params) -> types.ListResourcesResult:
-            return types.ListResourcesResult(
-                resources=[types.Resource(**r) for r in self.list_resources()]
-            )
+        if method == "resources/list":
+            return {"resources": self.list_resources()}
 
-        async def on_read_resource(ctx, params) -> types.ReadResourceResult:
-            uri = str(params.uri)
-            text = await asyncio.to_thread(self.read_resource, uri)
-            return types.ReadResourceResult(
-                contents=[types.TextResourceContents(uri=uri, mime_type="text/plain", text=text)]
-            )
+        if method == "resources/read":
+            uri = (params or {}).get("uri", "")
+            text = self.read_resource(str(uri))
+            return {"contents": [{"uri": str(uri), "mimeType": "text/plain", "text": text}]}
 
-        server = Server(
-            "koi",
-            version=_version(),
-            title="Koi",
-            website_url="https://b3rt1ng.github.io/koi-wiki/",
-            instructions=self._instructions(),
-            on_list_tools=on_list_tools,
-            on_call_tool=on_call_tool,
-            on_list_resources=on_list_resources,
-            on_read_resource=on_read_resource,
-        )
-        inner = server.streamable_http_app(streamable_http_path="/mcp", host=self.host)
+        if method.startswith("notifications/"):
+            return None
 
-        async def app(scope, receive, send):
-            scope_type = scope.get("type")
-            if scope_type == "http":
-                from starlette.responses import JSONResponse
+        raise ValueError(f"Method not found: {method}")
 
-                headers = dict(scope.get("headers") or [])
-                provided = headers.get(b"authorization", b"").decode(errors="replace")
-                if not secrets.compare_digest(provided, f"Bearer {self.token}"):
-                    await JSONResponse({"error": "unauthorized"}, status_code=401)(
-                        scope, receive, send
-                    )
-                    return
-            elif scope_type != "lifespan":
-                return
-            await inner(scope, receive, send)
+    def _handle_jsonrpc(self, body: bytes) -> Optional[bytes]:
+        try:
+            msg = json.loads(body)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return json.dumps({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}}).encode()
 
-        return app
+        req_id = msg.get("id")
+        method = msg.get("method", "")
+        params = msg.get("params")
+
+        if req_id is None and method.startswith("notifications/"):
+            self._dispatch(method, params)
+            return None
+
+        try:
+            result = self._dispatch(method, params)
+        except ValueError as exc:
+            return json.dumps({"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": str(exc)}}).encode()
+        except Exception as exc:
+            return json.dumps({"jsonrpc": "2.0", "id": req_id, "error": {"code": -32603, "message": f"{type(exc).__name__}: {exc}"}}).encode()
+
+        if result is None:
+            return None
+
+        return json.dumps({"jsonrpc": "2.0", "id": req_id, "result": result}).encode()
 
     def _serve(self) -> None:
-        try:
-            import uvicorn
+        mcp_server = self
 
-            config = uvicorn.Config(
-                self._build_app(),
-                host=self.host,
-                port=self.port,
-                log_level="error",
-                access_log=False,
-            )
-            server = uvicorn.Server(config)
-            server.install_signal_handlers = lambda: None
-            asyncio.run(server.serve())
+        class _Handler(BaseHTTPRequestHandler):
+            def log_message(self, fmt, *args):
+                pass
+
+            def do_POST(self):
+                if self.path != "/mcp":
+                    self.send_error(404)
+                    return
+                auth = self.headers.get("Authorization", "")
+                if not hmac.compare_digest(auth, f"Bearer {mcp_server.token}"):
+                    self.send_error(401)
+                    return
+                length = int(self.headers.get("Content-Length", 0))
+                body = self.rfile.read(length) if length else b""
+                resp = mcp_server._handle_jsonrpc(body)
+                if resp is None:
+                    self.send_response(204)
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(resp)))
+                self.end_headers()
+                self.wfile.write(resp)
+
+            def do_GET(self):
+                self.send_error(405)
+
+            def do_DELETE(self):
+                self.send_error(405)
+
+        class _ThreadedHTTP(socketserver.ThreadingMixIn, HTTPServer):
+            daemon_threads = True
+
+        try:
+            httpd = _ThreadedHTTP((self.host, self.port), _Handler)
+            httpd.serve_forever()
         except Exception as exc:
             from koi.utils.ui import notify
 
