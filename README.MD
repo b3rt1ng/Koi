@@ -1,11 +1,6 @@
 # koi 🎏
 ![Python](https://img.shields.io/badge/python-3670A0?style=for-the-badge&logo=python&logoColor=ffdd54) ![Linux](https://img.shields.io/badge/Linux-FCC624?style=for-the-badge&logo=linux&logoColor=black) ![Windows](https://img.shields.io/badge/Windows-0078D6?style=for-the-badge&logo=windows&logoColor=white) ![GitHub last commit (branch)](https://img.shields.io/github/last-commit/b3rt1ng/Koi/main?style=for-the-badge&color=rgb(235%2C%20111%2C%20%2092)) ![GitHub Repo stars](https://img.shields.io/github/stars/b3rt1ng/Koi?style=for-the-badge&labelColor=(169%2C%20169%2C%20169)&color=rgb(255%2C%20116%2C%200)) ![PyPI - Version](https://img.shields.io/pypi/v/koi-handler?style=for-the-badge&color=rgb(235%2C%20111%2C%20%2092))
 
-
-This project is my shot at making a fast, easy to use (yet feature rich) shell handler with a pretty interface.
-
-Disclaimer: please note that this is still under development, and I am still working on some of the key features, talked about in [this section](#-wip).
-
 ## 📑 Table of Contents
 
 [✨ Features](#-features) | [🚧 WIP](#-wip) | [🚀 Installation](#-installation) | [💻 Usage](#-usage) | [🔧 PTY Upgrade](#-pty-upgrade) | [🤖 Modules](#-modules) | [🧠 MCP](#-mcp)
@@ -18,35 +13,9 @@ Full documentation lives in the [wiki](https://b3rt1ng.github.io/koi-wiki/).
 
 <img src="https://i.imgur.com/6nZufAR.gif" alt="demonstration">
 
-> [!TIP]
-> This demo runs with dockerized OS. If you want to try yourself, you can use the [Ubuntu images](https://hub.docker.com/_/ubuntu) or the [dockur](https://github.com/dockur/windows) windows
----
-
-## ✨ Features
-
-* **Multi-session**: handle multiple reverse shells simultaneously. List, switch, and background sessions without dropping any.
-* **PTY Upgrade**: upgrade a raw shell to a full PTY (Linux via `script`/`socat`, Windows via obfuscated ConPtyShell) for tab completion, Ctrl+C forwarding, and terminal resizing.
-* **Modules**: automate post-exploitation tasks, file transfer, enumeration, pivoting, AD collection, and more. Easily extensible with your own modules.
-* **Obfuscator**: built-in payload obfuscator with chainable techniques (XOR, hex, format strings, char-array) to evade Defender and EDR solutions.
-* **Connect out**: `connect ssh user@host` turns credentials you already own into a session. ssh only delivers the payload, so the shell keeps living after ssh exits.
-* **Tunneling**: `tunnel start <id> <cidr>` turns a shell into a Layer 3 pivot: a userland TCP stack on the target (no root, no dropped binary, Python only) with the routes on your side. ([docs](https://b3rt1ng.github.io/koi-wiki/tunnel/))
-* **Session logging**: every session is logged automatically. Replay any session with `koireview`. ([docs](https://b3rt1ng.github.io/koi-wiki/logs/))
-* **MCP server**: expose your sessions and modules to an LLM client, read-only by default, shipped with core. ([docs](https://b3rt1ng.github.io/koi-wiki/mcp/))
-* **Screenable mode**: masks IPs and MAC addresses from output for safe screen sharing during CTFs or live demos.
-* **Clean signals**: `Ctrl+Z` backgrounds the session, `Ctrl+C` sends `SIGINT` to the remote, never kills your listener by accident.
-
-## 🚧 WIP
-* **OPSEC / sneakiness**: I recently made TLS encryption doable in koi automatically but it raises one issue. On windows, upgrading a shell with conpty after a tls encryption, kills the encryption, i'm considering, a PR to enable tls wrapping or implement my own version for koi.
-* **EZ comunity module sharing**: a way to share modules or easily download/share them. something like "import module \*_url_\*", would be nice but would also open to dangerous behaviours for the user.
 ---
 
 ## 🚀 Installation
-
-#### pipx
-
-```bash
-pipx install koi-handler
-```
 
 #### Kali Linux
 
@@ -55,7 +24,13 @@ sudo apt update
 sudo apt install koi
 ```
 > [!NOTE]
-> The Kali repo python3-mcp is currently at 1.22.0 in kali-rolling, koi uses the upstream SDK at 2.3.0+, issue has been reported and will be updated soon. if you plan on using the MCP, use pipx. This note will be removed once the issue is fixed
+> The Kali repo python3-mcp is currently at 1.22.0 in kali-rolling, koi used the upstream SDK at 2.3.0+. latests version now has no MCP dependencies, and should be updated asap.
+
+#### pipx
+
+```bash
+pipx install koi-handler
+```
 
 #### for devs
 ```bash
@@ -75,6 +50,24 @@ pipx install --editable .
 
 More details in [Getting Started](https://b3rt1ng.github.io/koi-wiki/getting-started/).
 
+---
+
+## ✨ Features
+
+* **Multi-session**: handle multiple reverse shells simultaneously. List, switch, and background sessions without dropping any.
+* **PTY Upgrade**: upgrade a raw shell to a full PTY (Linux via `script`/`socat`, Windows via obfuscated ConPtyShell) for tab completion, Ctrl+C forwarding, and terminal resizing.
+* **Modules**: automate post-exploitation tasks, file transfer, enumeration, pivoting, AD collection, and more. Easily extensible with your own modules.
+* **Obfuscator**: built-in payload obfuscator with chainable techniques (XOR, hex, format strings, char-array) to evade Defender and EDR solutions.
+* **Connect out**: `connect ssh user@host` turns credentials you already own into a session. ssh only delivers the payload, so the shell keeps living after ssh exits.
+* **Tunneling**: `tunnel start <id> <cidr>` turns a shell into a Layer 3 pivot: a userland TCP stack on the target (no root, no dropped binary, Python only) with the routes on your side. ([docs](https://b3rt1ng.github.io/koi-wiki/tunnel/))
+* **Session logging**: every session is logged automatically. Replay any session with `koireview`. ([docs](https://b3rt1ng.github.io/koi-wiki/logs/))
+* **MCP server**: expose your sessions and modules to an LLM client, read-only by default, shipped with core. ([docs](https://b3rt1ng.github.io/koi-wiki/mcp/))
+* **Screenable mode**: masks IPs and MAC addresses from output for safe screen sharing during CTFs or live demos.
+* **Clean signals**: `Ctrl+Z` backgrounds the session, `Ctrl+C` sends `SIGINT` to the remote, never kills your listener by accident.
+
+## 🚧 WIP
+* **OPSEC / sneakiness**: I recently made TLS encryption doable in koi automatically but it raises one issue. On windows, upgrading a shell with conpty after a tls encryption, kills the encryption, i'm considering, a PR to enable tls wrapping or implement my own version for koi.
+* **EZ comunity module sharing**: a way to share modules or easily download/share them. something like "import module \*_url_\*", would be nice but would also open to dangerous behaviours for the user.
 ---
 
 ## 💻 Usage
