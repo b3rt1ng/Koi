@@ -19,6 +19,22 @@ def _remote_basename(path: str) -> str:
     return ntpath.basename(stripped) or posixpath.basename(stripped) or "download"
 
 
+def _safe_local_name(remote_path: str) -> str:
+    # The name comes from the target: never let it be ".", "..", or a dotfile
+    # a local shell or sshd would read.
+    name = "".join(c for c in _remote_basename(remote_path) if c.isprintable())
+    return name.lstrip(".") or "download"
+
+
+def _free_path(path: str) -> str:
+    if not os.path.lexists(path):
+        return path
+    i = 1
+    while os.path.lexists(f"{path}.{i}"):
+        i += 1
+    return f"{path}.{i}"
+
+
 class DownloadModule(KoiModule):
     name = "download"
     description = "Download a file or directory from the target, chunked over a side channel and size-verified."
@@ -97,7 +113,13 @@ class DownloadModule(KoiModule):
                     remote_size = None
 
         # 2. Local output path
-        local_out = self.args.output or _remote_basename(remote_path)
+        if self.args.output:
+            local_out = self.args.output
+            if os.path.lexists(local_out):
+                self.err(f"{local_out} already exists, refusing to overwrite it.")
+                return
+        else:
+            local_out = _free_path(_safe_local_name(remote_path))
 
         if not is_dir:
             bar = self.ui.ProgressBar(total=remote_size or 0)
@@ -146,7 +168,7 @@ class DownloadModule(KoiModule):
                 return
 
             try:
-                with open(local_out, "wb") as f:
+                with open(local_out, "xb") as f:
                     f.write(raw)
             except OSError as exc:
                 self.err(f"Could not write {local_out}: {exc}")
@@ -224,8 +246,13 @@ class DownloadModule(KoiModule):
                 self.err("Received empty archive, transfer may have timed out.")
                 return
 
+            try:
+                os.makedirs(local_out)
+            except OSError as exc:
+                self.err(f"Could not create {local_out}: {exc}")
+                return
+
             with self.spinner(f"Extracting into {local_out}/..."):
-                os.makedirs(local_out, exist_ok=True)
                 try:
                     if os_type == "linux":
                         with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tar:
@@ -235,6 +262,8 @@ class DownloadModule(KoiModule):
                                 base = os.path.abspath(local_out)
                                 safe = []
                                 for m in tar.getmembers():
+                                    if not (m.isfile() or m.isdir()):
+                                        continue
                                     dest = os.path.abspath(os.path.join(local_out, m.name))
                                     if dest == base or dest.startswith(base + os.sep):
                                         safe.append(m)

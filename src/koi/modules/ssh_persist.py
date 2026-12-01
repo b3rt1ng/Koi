@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import uuid
@@ -12,6 +13,8 @@ from koi.utils.config import TIMEOUTS
 _ALGORITHM = "ed25519"
 _KEY_DIR = Path.home() / ".koi" / "keys"
 _VERIFY_TIMEOUT = 20.0
+# Remote-supplied names reach local ssh/ssh-keygen argv and a key filename.
+_USER_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.@-]{0,255}\$?")
 
 
 class SshPersistModule(KoiModule):
@@ -134,7 +137,7 @@ class SshPersistModule(KoiModule):
             "-o", "BatchMode=yes",
             "-o", "StrictHostKeyChecking=accept-new",
             "-o", "ConnectTimeout=10",
-            f"{user}@{host}", "true",
+            "-l", user, "--", host, "true",
         ]
         with self.spinner(f"Verifying key against {user}@{host}:{port}..."):
             try:
@@ -200,9 +203,13 @@ class SshPersistModule(KoiModule):
     # ---------------------------------------------------------------- helpers
 
     def _target_user(self) -> Optional[str]:
-        if self.args.user:
-            return self.args.user
-        return self._try_exec("id -un") or None
+        user = self.args.user or self._try_exec("id -un").strip()
+        if not user:
+            return None
+        if not _USER_RE.fullmatch(user):
+            self.err(f"Refusing suspicious username {user!r}.")
+            return None
+        return user
 
     def _home_for(self, user: str) -> str:
         entry = self._try_exec(f"getent passwd {self._shell_quote(user)} 2>/dev/null")

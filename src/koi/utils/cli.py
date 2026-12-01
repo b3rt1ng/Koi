@@ -393,10 +393,10 @@ COMMAND_HELP: dict[str, dict[str, str]] = {
         "Description": "Pause the listener. Existing sessions stay alive but no new connections are accepted.",
     },
     "help": {
-        "Usage": "help [command]  or  help module <name>",
-        "Description": "Show the general help screen, detailed help for a command, or detailed help for a module (usage, arguments, platform).",
+        "Usage": "help [-a] [command]  or  help module <name>",
+        "Description": "Show the most common commands, or all commands with -a. Use help <command> for detailed help on a specific command, or help module <name> for a module.",
         "Aliases": ", ".join(ALIASES["help"]),
-        "Examples": "help\nhelp connect\nhelp tunnel\nhelp module sysinfo\nhelp module download",
+        "Examples": "help\nhelp -a\nhelp connect\nhelp tunnel\nhelp module sysinfo\nhelp module download",
     },
     "settings": {
         "Usage": "settings",
@@ -426,7 +426,9 @@ def print_help(topic: Optional[str] = None, subtopic: Optional[str] = None) -> N
         print_report_box(f"help: module {mod_cls.name}", mod_cls.help_detail())
         return
 
-    if topic:
+    show_all = topic in ("-a", "--all") if topic else False
+
+    if topic and not show_all:
         canon = resolve_command(topic)
 
         if canon == "connect" and subtopic:
@@ -448,31 +450,38 @@ def print_help(topic: Optional[str] = None, subtopic: Optional[str] = None) -> N
         notify('error', f"No help for {accent(topic)}. Type {bold('help')} or {bold('help module <name>')}.")
         return
 
-    data = {
-        "Commands": {
-            f"{accent('ls')}": "List all active sessions",
-            f"{accent('go')} {bold('<id|tag>')}": "Enter a session interactively",
-            f"{accent('upgrade')} {bold('<id|tag>')}": "Upgrade session to a full PTY",
+    commands = {
+        f"{accent('ls')}": "List all active sessions",
+        f"{accent('go')} {bold('<id|tag>')}": "Enter a session interactively",
+        f"{accent('upgrade')} {bold('<id|tag>')}": "Upgrade session to a full PTY",
+        f"{accent('kill')} {bold('<id|tag>')}": "Terminate and remove a session",
+        f"{accent('tag')} {bold('<id|tag>')} {bold('[name]')}": "Assign or clear a tag on a session",
+        f"{accent('payload')} {bold('[iface]')}": "Show reverse shell payloads",
+        f"{accent('obfuscator')} {bold('[iface]')}": "Interactive payload obfuscator",
+        f"{accent('modules')}": "List available modules",
+        f"{accent('run')} {bold('<module>')} {bold('<id>')} {bold('[args...]')}": "Run a module against a session",
+        f"{accent('settings')}": "Interactive configuration editor",
+        f"{accent('help')} {bold('[command|module <name>]')}": "Show help for a command or module",
+        f"{accent('exit')}": "Shut down the listener",
+    }
+
+    if show_all:
+        commands.update({
             f"{accent('encrypt')} {bold('<id|tag>')}": "Encrypt session traffic with TLS",
-            f"{accent('kill')} {bold('<id|tag>')}": "Terminate and remove a session",
-            f"{accent('tag')} {bold('<id|tag>')} {bold('[name]')}": "Assign or clear a tag on a session",
-            f"{accent('connect')} {bold('<transport>')} {bold('<target>')}": f"Open a session via {', '.join(TRANSPORTS)} (help connect <transport> for details)",
-            f"{accent('payload')} {bold('[iface]')}": "Show reverse shell payloads",
-            f"{accent('obfuscator')} {bold('[iface]')}": "Interactive payload obfuscator",
-            f"{accent('modules')}": "List available modules",
-            f"{accent('reload')}": "Reload modules from disk (useful during development)",
+            f"{accent('connect')} {bold('<transport>')} {bold('<target>')}": f"Open a session via {', '.join(TRANSPORTS)}",
+            f"{accent('tunnel')} {bold('<start|status|stop>')} {bold('<id>')}": "Manage L3 pivot tunnels",
             f"{accent('import')} {bold('<path>')}": "Import an external module",
             f"{accent('unimport')} {bold('<name>')}": "Remove an imported module",
-            f"{accent('run')} {bold('<module>')} {bold('<id>')} {bold('[args...]')}": "Run a module against a session",
-            f"{accent('setshell')} {bold('<id>')} {bold('<os_type>')}": "Manually set the OS type of a session",
-            f"{accent('tunnel')} {bold('<start|status|stop>')} {bold('<id>')}": "Start, inspect or stop a background tunnel on a session",
+            f"{accent('reload')}": "Reload modules from disk",
+            f"{accent('setshell')} {bold('<id>')} {bold('<os_type>')}": "Override the detected OS type",
             f"{accent('ifconfig')}": "Show local network interfaces",
-            f"{accent('settings')}": "Interactive configuration editor",
             f"{accent('logs')}": "List recorded session logs",
             f"{accent('start/stop')}": "Start or stop the listener",
-            f"{accent('help')} {bold('[command|module <name>]')}": "Show this message, or help for a command or module",
-            f"{accent('exit')}": "Shut down the listener",
-        },
+            f"{accent('self')}": "Show listener info (host, port, uptime, MCP)",
+        })
+
+    data = {
+        "Commands": commands,
         "Session Signals": {
             f"{alert('Ctrl+Z')}": "Background, return to listener shell",
             f"{alert('Ctrl+C')}": "Send SIGINT to remote (keeps session alive)",
@@ -480,4 +489,8 @@ def print_help(topic: Optional[str] = None, subtopic: Optional[str] = None) -> N
             f"{alert('Ctrl+O')}": "Toggle listener on/off (pause/resume accepting connections)",
         },
     }
-    print_report_box("help", data)
+    print_report_box("help" if not show_all else "help (all)", data)
+    if not show_all:
+        _ha = accent('help -a')
+        _hc = accent('help <command>')
+        print(f"\n  {_ha} for all commands, {_hc} for details\n")

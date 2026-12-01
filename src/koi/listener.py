@@ -233,9 +233,7 @@ class Listener:
         refs = []
         for s in self._snapshot():
             if s.alive:
-                refs.append(str(s.id))
-                if s.tag:
-                    refs.append(s.tag)
+                refs.append(s.tag if s.tag else str(s.id))
         return refs
 
     def _remove(self, sid: int) -> None:
