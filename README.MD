@@ -23,8 +23,6 @@ Full documentation lives in the [wiki](https://b3rt1ng.github.io/koi-wiki/).
 sudo apt update
 sudo apt install koi
 ```
-> [!NOTE]
-> The Kali repo python3-mcp is currently at 1.22.0 in kali-rolling, koi used the upstream SDK at 2.3.0+. latests version now has no MCP dependencies, and should be updated asap.
 
 #### pipx
 
