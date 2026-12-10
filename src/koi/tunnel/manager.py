@@ -241,8 +241,33 @@ class TunnelManager:
         return True
 
     def shutdown_all(self) -> None:
-        for sid in list(self._tunnels.keys()):
-            self.stop(sid, quiet=True)
+        tuns = list(self._tunnels.values())
+        if not tuns:
+            return
+        cleanup_cmds = []
+        for tun in tuns:
+            self._kill_agent(tun)
+            deadline = time.time() + 2.0
+            while (tun.loop is None or tun.task is None) and tun.thread is not None \
+                    and tun.thread.is_alive() and time.time() < deadline:
+                time.sleep(0.02)
+            if tun.loop is not None and tun.task is not None:
+                try:
+                    tun.loop.call_soon_threadsafe(tun.task.cancel)
+                except RuntimeError:
+                    pass
+            if tun.thread is not None:
+                tun.thread.join(timeout=_JOIN_TIMEOUT)
+            cleanup_cmds.append(f"sudo ip tuntap del dev {tun.tun_name} mode tun")
+            tun.state = "down"
+        self._tunnels.clear()
+        if os.geteuid() != 0:
+            notify('warning', f"Active tunnel(s) left behind. Clean up with:")
+            for cmd in cleanup_cmds:
+                notify('status', muted(f"{cmd}"))
+        else:
+            for cmd in cleanup_cmds:
+                subprocess.run(cmd.split(), capture_output=True)
 
     def _detect_python(self, deployer: _Deployer) -> Optional[str]:
         for exe in ("python3", "python"):
