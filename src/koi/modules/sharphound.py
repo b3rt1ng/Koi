@@ -22,7 +22,7 @@ class SharpHoundModule(KoiModule):
     name        = "sharphound"
     description = "Fetch SharpHound, run it on target and retrieve the BloodHound zip locally."
     usage       = "sharphound <id> [-c <collection>] [-o <local_zip>]"
-    category    = "Active Directory"
+    category    = "Tooling"
     platform    = "windows_ps"
     arguments   = [
         {"flags": ["-c", "--collection"], "default": "Default",

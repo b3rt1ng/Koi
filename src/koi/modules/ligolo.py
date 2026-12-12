@@ -29,7 +29,7 @@ class LigoloModule(KoiModule):
     name = "ligolo"
     description = "Fetch the latest ligolo-ng agent and upload it to the target."
     usage = "ligolo <id> [-o <remote_path>]"
-    category = "Pivoting"
+    category = "Tooling"
     platform = ["linux", "windows_ps"]
     arguments = [
         {

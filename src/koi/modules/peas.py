@@ -10,7 +10,7 @@ class PeasModule(KoiModule):
     name = "peas"
     description = "Fetch the latest LinPEAS/winPEAS release and upload it to the target"
     usage = "peas <id> [-o <remote_path>]"
-    category = "Privilege Escalation"
+    category = "Tooling"
     platform = ["linux", "windows_ps"]
     arguments = [
         {"flags": ["-o", "--output"], "default": None, "help": "Remote destination path"},

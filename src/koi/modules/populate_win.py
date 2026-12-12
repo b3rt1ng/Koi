@@ -23,7 +23,7 @@ class PopulateWinModule(KoiModule):
     name        = "armory"
     description = "Upload common exploitation tools (Rubeus, RunasCs, Certify, mimikatz, PowerView) on the target."
     usage       = "armory <id> [-o <remote_dir>]"
-    category    = "Privilege Escalation"
+    category    = "Tooling"
     platform    = "windows_ps"
     arguments   = [
         {

@@ -821,6 +821,47 @@ class KoiModule(ABC):
         """Print a success notification."""
         self.notify("success", msg)
 
+    def _export(
+        self,
+        headers: list[str],
+        rows: list[list[str]],
+        fmt: str = "csv",
+        name: str | None = None,
+        label: str = "",
+    ) -> str:
+        """Write extracted data to a file in the current working directory.
+
+        *name*: custom base name (from -o); falls back to module_session_timestamp.
+        *label*: suffix to distinguish multiple exports (e.g. "cookies", "passwords").
+        """
+        import csv
+        import json
+        import os
+
+        if name:
+            basename = f"{name}_{label}" if label else name
+        else:
+            ts = time.strftime("%Y%m%d_%H%M%S")
+            parts = [self.name, str(self.session.id), ts]
+            if label:
+                parts.append(label)
+            basename = "_".join(parts)
+
+        ext = "json" if fmt == "json" else "csv"
+        path = os.path.join(os.getcwd(), f"{basename}.{ext}")
+
+        if fmt == "json":
+            data = [dict(zip(headers, row)) for row in rows]
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2, ensure_ascii=False)
+        else:
+            with open(path, "w", newline="", encoding="utf-8") as f:
+                writer = csv.writer(f)
+                writer.writerow(headers)
+                writer.writerows(rows)
+
+        return path
+
     def __str__(self) -> str:
         return f"<KoiModule {self.name!r} on session #{self.session.id}>"
 
