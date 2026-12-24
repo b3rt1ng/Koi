@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import http.client
 import ssl
+import struct
 import threading
 import uuid
 from typing import Optional
@@ -15,6 +16,14 @@ from koi.utils.connect.base import TransportError
 _CONTENT_TYPE = 'application/soap+xml;charset=UTF-8'
 _OP_TIMEOUT = 30
 _SOCK_TIMEOUT = _OP_TIMEOUT + 15
+
+# WS-Man message encryption (SPNEGO-sealed) used over plain HTTP, which modern
+# WinRM requires by default (AllowUnencrypted = false).
+_ENC_PROTOCOL = 'application/HTTP-SPNEGO-session-encrypted'
+_ENC_BOUNDARY = 'Encrypted Boundary'
+_ENC_CONTENT_TYPE = (
+    f'multipart/encrypted;protocol="{_ENC_PROTOCOL}";boundary="{_ENC_BOUNDARY}"'
+)
 
 _RSP = 'http://schemas.microsoft.com/wbem/wsman/1/windows/shell'
 _RESOURCE_CMD = _RSP + '/cmd'
@@ -66,6 +75,38 @@ def _envelope(action: str, url: str, shell_id: Optional[str], body: str) -> str:
     )
 
 
+def _encrypt_payload(sec, soap: bytes) -> bytes:
+    """Wrap a SOAP body as a single SPNEGO-sealed multipart/encrypted part."""
+    sealed = sec.wrap(soap)  # signature(16) || ciphertext
+    header = struct.pack('<I', 16)  # signature length prefix
+    body = (
+        f'--{_ENC_BOUNDARY}\r\n'
+        f'\tContent-Type: {_ENC_PROTOCOL}\r\n'
+        f'\tOriginalContent: type={_CONTENT_TYPE};Length={len(soap)}\r\n'
+        f'--{_ENC_BOUNDARY}\r\n'
+        f'\tContent-Type: application/octet-stream\r\n'
+    ).encode('utf-8')
+    body += header + sealed
+    body += f'--{_ENC_BOUNDARY}--\r\n'.encode('utf-8')
+    return body
+
+
+def _decrypt_payload(sec, raw: bytes) -> bytes:
+    """Unwrap a multipart/encrypted response body back to cleartext SOAP."""
+    marker = b'application/octet-stream\r\n'
+    idx = raw.find(marker)
+    if idx < 0:
+        return raw
+    blob = raw[idx + len(marker):]
+    end = blob.rfind(b'--' + _ENC_BOUNDARY.encode('utf-8'))
+    if end >= 0:
+        blob = blob[:end]
+    if len(blob) < 4:
+        return raw
+    sig_len = struct.unpack('<I', blob[:4])[0]
+    return sec.unwrap(blob[4:])
+
+
 class WsManClient:
 
     def __init__(
@@ -83,6 +124,9 @@ class WsManClient:
         self._nt_h = nt_h
         self._domain = domain
         self._use_ssl = use_ssl
+        # WS-Man message encryption is required over plain HTTP; TLS carries the
+        # confidentiality on 5986, so we send cleartext there.
+        self._encrypt = not use_ssl
         self._url = f'{"https" if use_ssl else "http"}://{host}:{port}/wsman'
         self._local = threading.local()
         self._all_conns: list[http.client.HTTPConnection] = []
@@ -118,9 +162,11 @@ class WsManClient:
                 pass
         self._local.conn = None
         self._local.authed = False
+        self._local.sec = None
 
     def _ntlm_auth(self, conn: http.client.HTTPConnection, body_bytes: bytes) -> tuple[int, bytes]:
-        type1 = base64.b64encode(ntlm.negotiate()).decode()
+        type1_raw = ntlm.negotiate()
+        type1 = base64.b64encode(type1_raw).decode()
         conn.request('POST', '/wsman', body=b'', headers={
             'Authorization': f'Negotiate {type1}',
             'Content-Type': _CONTENT_TYPE,
@@ -140,14 +186,30 @@ class WsManClient:
         if not auth_header.startswith('Negotiate '):
             raise TransportError('WinRM did not return an NTLM challenge')
 
-        type2 = base64.b64decode(auth_header.split(' ', 1)[1])
-        type3 = base64.b64encode(
-            ntlm.authenticate(type2, self._user, self._nt_h, self._domain),
-        ).decode()
+        type2_raw = base64.b64decode(auth_header.split(' ', 1)[1])
+        workstation = self._domain or ''
+        try:
+            workstation = ntlm.challenge_workstation(type2_raw) or workstation
+        except Exception:
+            pass
+        type3_raw, exported = ntlm.authenticate(
+            type1_raw, type2_raw, self._user, self._nt_h, self._domain, workstation,
+        )
+        type3 = base64.b64encode(type3_raw).decode()
 
-        conn.request('POST', '/wsman', body=body_bytes, headers={
+        sec = ntlm.SecurityContext(exported)
+        # Over HTTP the body must be SPNEGO-sealed; over HTTPS (TLS) it is sent
+        # as cleartext and the security context is unused.
+        if self._encrypt:
+            send_body = _encrypt_payload(sec, body_bytes)
+            content_type = _ENC_CONTENT_TYPE
+        else:
+            send_body = body_bytes
+            content_type = _CONTENT_TYPE
+
+        conn.request('POST', '/wsman', body=send_body, headers={
             'Authorization': f'Negotiate {type3}',
-            'Content-Type': _CONTENT_TYPE,
+            'Content-Type': content_type,
             'Connection': 'keep-alive',
         })
         resp = conn.getresponse()
@@ -155,7 +217,11 @@ class WsManClient:
 
         if resp.status == 401:
             raise TransportError('WinRM authentication failed (bad credentials or NTLM rejected)')
+
         self._local.authed = True
+        self._local.sec = sec
+        if self._encrypt and data:
+            data = _decrypt_payload(sec, data)
         return resp.status, data
 
     def _check_response(self, status: int, data: bytes) -> bytes:
@@ -175,14 +241,23 @@ class WsManClient:
 
         # Fast path: reuse the thread's authenticated connection.
         if conn is not None and getattr(self._local, 'authed', False):
+            sec = getattr(self._local, 'sec', None)
             try:
-                conn.request('POST', '/wsman', body=body_bytes, headers={
-                    'Content-Type': _CONTENT_TYPE,
+                if self._encrypt and sec is not None:
+                    send_body = _encrypt_payload(sec, body_bytes)
+                    content_type = _ENC_CONTENT_TYPE
+                else:
+                    send_body = body_bytes
+                    content_type = _CONTENT_TYPE
+                conn.request('POST', '/wsman', body=send_body, headers={
+                    'Content-Type': content_type,
                     'Connection': 'keep-alive',
                 })
                 resp = conn.getresponse()
                 data = resp.read()
                 if resp.status != 401:
+                    if self._encrypt and sec is not None and data:
+                        data = _decrypt_payload(sec, data)
                     return self._check_response(resp.status, data)
             except (OSError, http.client.HTTPException):
                 pass
