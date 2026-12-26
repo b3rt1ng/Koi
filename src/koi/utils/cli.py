@@ -34,6 +34,7 @@ ALIASES: dict[str, list[str]] = {
     "tag":        ["tag"],
     "connect":    ["connect", "conn"],
     "tunnel":     ["tunnel", "tun"],
+    "self":       ["self"],
     "ifconfig":   ["ifconfig", "ipconfig"],
     "settings":   ["settings", "tweaks"],
     "import":     ["import"],
