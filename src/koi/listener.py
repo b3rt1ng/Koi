@@ -841,11 +841,25 @@ class Listener:
             )
 
             logger.log_event("upgrade_start")
+            self._drain(sess, 0.3)
             sess.send(pty_payload.encode())
             self._drain(sess, 0.8)
 
             if not sess.alive:
                 notify('error', f"Session {accent(f'#{sid}')} died during upgrade.")
+                return
+
+            token = uuid.uuid4().hex[:8]
+            sess.send(f"echo {token}\n".encode())
+            response = self._drain_capture(sess, 1.5)
+
+            if not sess.alive:
+                notify('error', f"Session {accent(f'#{sid}')} died during upgrade.")
+                return
+
+            if token not in response:
+                notify('error', f"Upgrade failed for session {accent(f'#{sid}')} (no PTY response).")
+                logger.log_event("upgrade_failed")
                 return
 
             if self.keep_history:
@@ -990,6 +1004,9 @@ class Listener:
         if sess.os_type in ("windows_cmd", "windows_ps") and not sess.upgraded:
             sess.send(b"\r\n")
             time.sleep(_MEDIUM_SLEEP)
+        elif not sess.upgraded:
+            sess.send(b"\n")
+            time.sleep(_SHORT_SLEEP)
 
         breaker_with_text()
 
@@ -1215,6 +1232,25 @@ class Listener:
                             break
                 except OSError:
                     break
+
+    def _drain_capture(self, sess: Session, duration: float = 0.5) -> str:
+        buf = b""
+        with sess.io(holder="drain"):
+            deadline = time.monotonic() + duration
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                try:
+                    if recv_ready(sess.conn, min(remaining, 0.05)):
+                        chunk = sess.conn.recv(SOCKET_BUFFER_SIZE)
+                        if chunk == b"":
+                            sess.alive = False
+                            break
+                        buf += chunk
+                except OSError:
+                    break
+        return buf.decode("utf-8", errors="replace")
 
     def _sync_winsize(self, sess: Session) -> None:
         try:
