@@ -112,11 +112,11 @@ koi> go 1
 
 #### Under the hood
 ##### For linux:
-a simple python pty is spawned
-```bash
-python3 -c 'import pty; pty.spawn("/bin/bash")'
+a PTY is spawned using `script` with a fallback chain:
 ```
-with `TERM=xterm-256color` and some resizing info
+script -qc /bin/bash /dev/null  →  script -q /dev/null /bin/bash  →  bash -i  →  sh -i
+```
+Koi then verifies the PTY actually came up before marking the session as upgraded, and sets `TERM=xterm-256color` with terminal resizing info.
 
 ##### For windows:
 I did not bother making one for CMD, but for powershell the technique uses an obfuscated [conptyshell](https://github.com/antoniococo/conptyshell) to gather a fully implemented shell:
