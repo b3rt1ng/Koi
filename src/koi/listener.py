@@ -1188,10 +1188,18 @@ class Listener:
         if sess is None:
             notify('error', f"Session {accent(ref)} not found.")
             return
-        if tag is None:
+
+        if tag == "-":
             sess.tag = None
             notify('success', f"Tag cleared for session {accent(f'#{sess.id}')}.")
             return
+
+        if tag is None:
+            tag = self._fetch_hostname(sess)
+            if tag is None:
+                notify('error', f"Could not fetch hostname for session {accent(f'#{sess.id}')}.")
+                return
+
         if tag.isdigit():
             notify('error', f"Tag {accent(tag)!r} is numeric and would be unreachable (ids resolve first).")
             return
@@ -1201,6 +1209,30 @@ class Listener:
             return
         sess.tag = tag
         notify('success', f"Session {accent(f'#{sess.id}')} tagged as {accent(tag)}.")
+
+    _ANSI_RE = re.compile(r'\x1b\[[0-9;]*[A-Za-z]|\x1b\[\?[0-9]+[hl]')
+
+    def _fetch_hostname(self, sess: Session) -> Optional[str]:
+        if not sess.alive:
+            return None
+        cmd = "whoami\n" if sess.os_type != "windows_cmd" else "whoami\r\n"
+        try:
+            with Spinner("Fetching hostname..."), sess.io(holder="tag", timeout=2):
+                self._drain(sess, 0.3)
+                sess.send(cmd.encode(sess.encoding, errors="replace"))
+                response = self._drain_capture(sess, 1.5)
+        except SessionBusy:
+            notify('error', f"Session {accent(f'#{sess.id}')} is busy.")
+            return None
+        clean = self._ANSI_RE.sub('', response)
+        for line in clean.splitlines():
+            line = line.strip()
+            if not line or line.lower() == "whoami":
+                continue
+            if line.endswith(("$", ">", "#")):
+                continue
+            return line
+        return None
 
     def _cmd_payload(self, iface: Optional[str] = None) -> None:
         print_payloads(iface, self.port)

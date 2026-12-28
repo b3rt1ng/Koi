@@ -71,7 +71,6 @@ def linux_callback_script(ip: str, port: int) -> str:
     return (
         "d=; command -v setsid >/dev/null 2>&1 && d=setsid; "
         f"if command -v python3 >/dev/null 2>&1; then $d nohup {p['python3']} >/dev/null 2>&1 & "
-        f"elif command -v python >/dev/null 2>&1; then $d nohup {p['python']} >/dev/null 2>&1 & "
         f"else $d nohup {p['bash']} >/dev/null 2>&1 & fi"
     )
 
