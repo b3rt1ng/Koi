@@ -132,6 +132,7 @@ def upgrade_windows_conptyshell(
 
     new_sess.upgraded = True
     new_sess.is_conptyshell = True
+    new_sess.set_os_type("windows_ps")
     if logger:
         logger.log_event("upgrade_done")
         new_sess.attach_logger(logger)
