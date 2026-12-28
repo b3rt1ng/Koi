@@ -11,7 +11,7 @@ Full documentation lives in the [wiki](https://b3rt1ng.github.io/koi-wiki/).
 
 ### Demo
 
-<img src="https://i.imgur.com/6nZufAR.gif" alt="demonstration">
+<img src="https://github.com/user-attachments/assets/4ce7800c-93cd-4a11-a910-5b1161358b71" alt="demo">
 
 ---
 
@@ -91,7 +91,7 @@ Send a reverse shell yourself or by typing `payloads *interface*` to get pregene
 
 Koi includes a built-in payload obfuscator to help evade Windows Defender detection. You can chain multiple techniques together though XOR encoding and format transformations are usually sufficient. Keep in mind that stacking too many layers may corrupt the payload and make it unreadable by the target.
 
-<a href="https://asciinema.org/a/1xnYShXuhoBhCUDX"><img src="https://asciinema.org/a/1xnYShXuhoBhCUDX.svg" alt="koi obfuscator demo" width="100%" /></a>
+<img src="https://github.com/user-attachments/assets/72eb6160-a37a-461b-bcf6-52bbabcf8c25" alt="koifuscator">
 
 The obfuscator also works for Linux payloads. While most Linux environments don't run antivirus software, bash one-liners are commonly flagged by EDR solutions, IDS rules, or monitored by blue teams watching for known reverse shell patterns. Obfuscating your payload helps fly under the radar in some hardened environments.
 
