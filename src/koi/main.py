@@ -7,7 +7,7 @@ import sys
 
 from koi.listener import Listener
 from koi.utils.config import CONFIG
-from koi.utils.ui import notify, display_art, print_payloads, __version__, _PKG_NAME
+from koi.utils.ui import notify, display_art, print_payloads, __version__
 from koi.utils.obfuscate_ui import run_obfuscate_ui
 from koi.utils.logger import review as _review
 from koi.utils.logger import clear_log as _clear_log
@@ -88,56 +88,9 @@ class _ArtHelpAction(argparse.Action):
         parser.exit()
 
 
-def _latest_apt() -> str | None:
-    import subprocess
-    try:
-        out = subprocess.check_output(
-            ["apt-cache", "policy", "koi"],
-            stderr=subprocess.DEVNULL, timeout=5, text=True,
-        )
-        for line in out.splitlines():
-            if "Candidate:" in line:
-                raw = line.split("Candidate:", 1)[1].strip()
-                return raw.split("-")[0]
-    except Exception:
-        pass
-    return None
-
-
-def _latest_github() -> str | None:
-    from urllib.request import urlopen, Request
-    import json
-    try:
-        req = Request(
-            "https://api.github.com/repos/b3rt1ng/Koi/releases/latest",
-            headers={"User-Agent": "koi/update-check", "Accept": "application/json"},
-        )
-        with urlopen(req, timeout=3) as resp:
-            return json.loads(resp.read())["tag_name"].lstrip("vV")
-    except Exception:
-        return None
-
-
 def _print_version() -> None:
-    from koi.utils.ui import accent, bold, dim
+    from koi.utils.ui import bold
     print(f"koi {bold(__version__)}")
-    try:
-        is_apt = _PKG_NAME == "koi"
-        latest = _latest_apt() if is_apt else _latest_github()
-        if latest is None:
-            print(dim("  could not check for updates"))
-            return
-        local = __version__.lstrip("vV")
-        if latest == local:
-            print(dim("up to date"))
-        else:
-            if is_apt:
-                hint = dim("sudo apt update && sudo apt upgrade koi")
-            else:
-                hint = dim("pipx upgrade koi-handler")
-            print(f"\n{accent(f'v{latest}')} is available!\n{hint}")
-    except Exception:
-        print(dim("  could not check for updates"))
 
 
 def main():
@@ -147,7 +100,7 @@ def main():
     )
     parser.add_argument("-h", "--help", action=_ArtHelpAction, help="show this help message and exit")
     parser.add_argument("-v", "--version", action="store_true",
-                        help="show the koi version, check for updates, and exit")
+                        help="show the koi version and exit")
 
     listener_group = parser.add_argument_group("listener")
     listener_group.add_argument("--host", default=CONFIG["host"], help=f"Bind address (default: {CONFIG['host']})")
