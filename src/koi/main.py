@@ -104,6 +104,7 @@ def main():
 
     listener_group = parser.add_argument_group("listener")
     listener_group.add_argument("--host", default=CONFIG["host"], help=f"Bind address (default: {CONFIG['host']})")
+    listener_group.add_argument("-i", dest="iface", metavar="IFACE", help="Bind to a network interface by name (e.g. tun0, eth0)")
     listener_group.add_argument("--port", "-p", type=int, default=CONFIG["port"], help=f"Listen port (default: {CONFIG['port']})")
 
     payload_group = parser.add_argument_group("payloads")
@@ -178,7 +179,23 @@ def main():
         _prepare_local_cache()
         sys.exit(0)
 
-    listener = Listener(host=args.host, port=args.port, local_mode=args.local,
+    host = args.host
+    if args.iface and args.host != CONFIG["host"]:
+        notify('error', "--host and -i are mutually exclusive.")
+        sys.exit(1)
+    if args.iface:
+        import fcntl, socket, struct
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            host = socket.inet_ntoa(fcntl.ioctl(
+                s.fileno(), 0x8915,
+                struct.pack('256s', args.iface.encode()[:15])
+            )[20:24])
+        except OSError:
+            notify('error', f"Interface {args.iface!r} not found or has no IPv4 address.")
+            sys.exit(1)
+
+    listener = Listener(host=host, port=args.port, local_mode=args.local,
                         keep_history=args.keep_history, no_log=not args.logging)
 
     if args.mcp:
