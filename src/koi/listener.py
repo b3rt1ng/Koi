@@ -1227,9 +1227,11 @@ class Listener:
         clean = self._ANSI_RE.sub('', response)
         for line in clean.splitlines():
             line = line.strip()
-            if not line or line.lower() == "whoami":
+            if not line:
                 continue
-            if line.endswith(("$", ">", "#")):
+            if "whoami" in line.lower():
+                continue
+            if line.endswith(("$", ">", "#", ">>")) or re.search(r'[#$>]\s*$', line):
                 continue
             return line
         return None
